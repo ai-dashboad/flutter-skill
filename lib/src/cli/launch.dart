@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:path/path.dart' as p;
 import 'setup.dart'; // Import setup logic
 import '../drivers/flutter_driver.dart';
 import '../skill_server.dart';
@@ -43,7 +44,8 @@ Future<void> runLaunch(List<String> args) async {
   // This ensures faster discovery (recommended but not required).
   if (!flutterArgs.any((arg) => arg.contains('--vm-service-port'))) {
     flutterArgs.add('--vm-service-port=50000');
-    print('Auto-adding --vm-service-port=50000 (recommended for faster discovery)');
+    print(
+        'Auto-adding --vm-service-port=50000 (recommended for faster discovery)');
   }
 
   print('Launching Flutter app in: $projectPath with args: $flutterArgs');
@@ -100,8 +102,8 @@ String? _extractUri(String line) {
   return httpMatch?.group(0);
 }
 
-void _onUriDiscovered(
-    String uri, String? serverId, String projectPath, bool detach, Process process) {
+void _onUriDiscovered(String uri, String? serverId, String projectPath,
+    bool detach, Process process) {
   print('\nFlutter Skill: VM Service is ready');
   print('   URI: $uri');
   print('   Run: flutter_skill inspect  (auto-discovery)');
@@ -119,11 +121,13 @@ void _onUriDiscovered(
 }
 
 /// Attach a SkillServer in the same process (async, non-blocking).
-void _attachServer(String id, String uri, String projectPath, Process process) async {
+void _attachServer(
+    String id, String uri, String projectPath, Process process) async {
   try {
     final driver = FlutterSkillClient(uri);
     await driver.connect();
-    final server = SkillServer(id: id, driver: driver, projectPath: projectPath);
+    final server =
+        SkillServer(id: id, driver: driver, projectPath: projectPath);
     await server.start();
     print('Skill server "$id" listening on port ${server.port}');
 
@@ -140,35 +144,68 @@ void _attachServer(String id, String uri, String projectPath, Process process) a
   }
 }
 
+/// Builds the executable path and argument list used to re-invoke this CLI
+/// for a detached `connect` server process across AOT (`dart install`,
+/// `dart compile exe`) and JIT (`dart run`, `dart pub global activate`) modes.
+({String executable, List<String> args}) buildDetachedServerCommand({
+  required String id,
+  required String uri,
+  required String projectPath,
+  String? resolvedExecutable,
+  String? executable,
+  Uri? scriptUri,
+}) {
+  final resolved = resolvedExecutable ?? Platform.resolvedExecutable;
+  final invoked = executable ?? Platform.executable;
+  final targetExe = resolved.isNotEmpty ? resolved : invoked;
+  final connectArgs = [
+    'connect',
+    '--id=$id',
+    '--uri=$uri',
+    '--project=$projectPath',
+  ];
+
+  final exeName = p.basename(targetExe).toLowerCase();
+  final isDartVm = exeName == 'dart' || exeName == 'dart.exe';
+  if (!isDartVm) {
+    // Compiled AOT executable (`dart install`, `dart compile exe`, native build).
+    return (executable: targetExe, args: connectArgs);
+  }
+
+  final script = scriptUri ?? Platform.script;
+  if (script.scheme == 'file') {
+    final scriptPath = script.toFilePath();
+    if (scriptPath.endsWith('.dart') ||
+        scriptPath.endsWith('.snapshot') ||
+        scriptPath.endsWith('.dill')) {
+      return (executable: targetExe, args: [scriptPath, ...connectArgs]);
+    }
+  }
+
+  // Fallback when running in an unusual Dart VM host without a file script.
+  return (
+    executable: targetExe,
+    args: ['run', 'bin/flutter_skill.dart', ...connectArgs],
+  );
+}
+
 /// Spawn a completely detached child process to host the SkillServer.
 void _spawnDetachedServer(String id, String uri, String projectPath) {
   // We re-invoke ourselves with the `connect` command so the child process
   // manages the server lifecycle independently.
-  final exe = Platform.executable; // The binary that was actually invoked.
-  final script = Platform.script.toFilePath();
-
-  // When running via `dart run` or `dart <script>`, executable is the Dart VM
-  // binary. Re-invoke as: dart <script> connect ...
-  // When compiled/globally activated, exe IS the flutter_skill binary.
-  final List<String> cmdArgs;
-  if (exe.endsWith('dart') || exe.endsWith('dart.exe')) {
-    if (script.isNotEmpty && script.endsWith('.dart')) {
-      cmdArgs = [script, 'connect', '--id=$id', '--uri=$uri', '--project=$projectPath'];
-    } else {
-      // Snapshot or other — best effort.
-      cmdArgs = ['run', 'bin/flutter_skill.dart', 'connect', '--id=$id', '--uri=$uri', '--project=$projectPath'];
-    }
-  } else {
-    cmdArgs = ['connect', '--id=$id', '--uri=$uri', '--project=$projectPath'];
-  }
+  final command = buildDetachedServerCommand(
+    id: id,
+    uri: uri,
+    projectPath: projectPath,
+  );
 
   Process.start(
-    exe,
-    cmdArgs,
+    command.executable,
+    command.args,
     mode: ProcessStartMode.detached,
     runInShell: false,
-  ).then((p) {
-    print('Detached skill server "$id" started (PID: ${p.pid})');
+  ).then((proc) {
+    print('Detached skill server "$id" started (PID: ${proc.pid})');
     final marker = File('$projectPath/.flutter_skill_server');
     marker.writeAsString(id, flush: true).catchError((_) => marker);
   }).catchError((e) {

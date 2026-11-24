@@ -1,5 +1,30 @@
 import 'dart:io';
 
+import 'package:path/path.dart' as p;
+
+import 'tool_priority_prompt.dart';
+
+/// Resolves the tool-priority prompt content.
+///
+/// Prefers `docs/prompts/tool-priority.md` relative to the running script when
+/// executing from a source checkout, and falls back to the embedded
+/// [toolPriorityPromptContent] for standalone AOT binaries (`dart install`,
+/// `dart compile exe`) and pub.dev global installations where `docs/` is not
+/// packaged alongside the executable.
+String resolveToolPriorityPromptContent({Uri? scriptUri}) {
+  final uri = scriptUri ?? Platform.script;
+  if (uri.scheme == 'file') {
+    final scriptPath = uri.toFilePath();
+    final projectRoot = p.dirname(p.dirname(scriptPath));
+    final sourceFile =
+        File(p.join(projectRoot, 'docs', 'prompts', 'tool-priority.md'));
+    if (sourceFile.existsSync()) {
+      return sourceFile.readAsStringSync();
+    }
+  }
+  return toolPriorityPromptContent;
+}
+
 /// Setup tool priority rules for Claude Code
 Future<void> runSetupPriority(List<String> args) async {
   final force = args.contains('--force');
@@ -9,13 +34,6 @@ Future<void> runSetupPriority(List<String> args) async {
     print('🚀 Setting up flutter-skill tool priority rules...\n');
   }
 
-  // Get project root (where this script is located)
-  final scriptPath = Platform.script.toFilePath();
-  final binDir = Directory(scriptPath).parent;
-  final projectRoot = binDir.parent;
-  final promptsSourceDir = Directory('${projectRoot.path}/docs/prompts');
-  final sourceFile = File('${promptsSourceDir.path}/tool-priority.md');
-
   // Claude Code prompts directory
   final homeDir =
       Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
@@ -24,17 +42,10 @@ Future<void> runSetupPriority(List<String> args) async {
     exit(1);
   }
 
-  final claudeDir = Directory('$homeDir/.claude');
-  final claudePrompts = Directory('${claudeDir.path}/prompts');
-  final targetFile = File('${claudePrompts.path}/flutter-tool-priority.md');
-
-  // Check if source file exists
-  if (!sourceFile.existsSync()) {
-    stderr.writeln('❌ Error: Source file not found: ${sourceFile.path}');
-    stderr.writeln(
-        '   Make sure you\'re running this from the flutter-skill project directory');
-    exit(1);
-  }
+  final claudeDir = Directory(p.join(homeDir, '.claude'));
+  final claudePrompts = Directory(p.join(claudeDir.path, 'prompts'));
+  final targetFile =
+      File(p.join(claudePrompts.path, 'flutter-tool-priority.md'));
 
   // Check if already installed
   if (targetFile.existsSync() && !force) {
@@ -54,9 +65,10 @@ Future<void> runSetupPriority(List<String> args) async {
     }
   }
 
-  // Copy file
+  // Write rules file
   try {
-    sourceFile.copySync(targetFile.path);
+    final content = resolveToolPriorityPromptContent();
+    targetFile.writeAsStringSync(content);
     if (!silent) {
       print('✅ Tool priority rules installed!\n');
       print('Installed to:');
@@ -85,7 +97,8 @@ bool isToolPriorityInstalled() {
       Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
   if (homeDir == null) return false;
 
-  final targetFile = File('$homeDir/.claude/prompts/flutter-tool-priority.md');
+  final targetFile =
+      File(p.join(homeDir, '.claude', 'prompts', 'flutter-tool-priority.md'));
   return targetFile.existsSync();
 }
 
