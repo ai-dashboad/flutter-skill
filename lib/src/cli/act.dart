@@ -47,8 +47,10 @@ Future<void> runAct(List<String> args) async {
 
   String? param1;
   String? param2;
-  if (effectiveArgs.length > argOffset + 1) param1 = effectiveArgs[argOffset + 1];
-  if (effectiveArgs.length > argOffset + 2) param2 = effectiveArgs[argOffset + 2];
+  if (effectiveArgs.length > argOffset + 1)
+    param1 = effectiveArgs[argOffset + 1];
+  if (effectiveArgs.length > argOffset + 2)
+    param2 = effectiveArgs[argOffset + 2];
 
   try {
     await client.connect();
@@ -58,7 +60,8 @@ Future<void> runAct(List<String> args) async {
         if (param1 == null) throw ArgumentError('tap requires a key or text');
         await client.tap(key: param1);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': true, 'action': 'tap', 'target': param1}));
+          print(
+              jsonEncode({'success': true, 'action': 'tap', 'target': param1}));
         } else {
           print('Tapped "$param1"');
         }
@@ -69,7 +72,12 @@ Future<void> runAct(List<String> args) async {
           throw ArgumentError('enter_text requires key and text');
         await client.enterText(param1, param2);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': true, 'action': 'enter_text', 'key': param1, 'text': param2}));
+          print(jsonEncode({
+            'success': true,
+            'action': 'enter_text',
+            'key': param1,
+            'text': param2
+          }));
         } else {
           print('Entered text "$param2" into "$param1"');
         }
@@ -80,7 +88,8 @@ Future<void> runAct(List<String> args) async {
           throw ArgumentError('scroll_to requires a key or text');
         await client.scrollTo(key: param1);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': true, 'action': 'scroll_to', 'target': param1}));
+          print(jsonEncode(
+              {'success': true, 'action': 'scroll_to', 'target': param1}));
         } else {
           print('Scrolled to "$param1"');
         }
@@ -91,7 +100,8 @@ Future<void> runAct(List<String> args) async {
           throw ArgumentError('scroll requires a key or text to scroll to');
         await client.scrollTo(key: param1);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': true, 'action': 'scroll', 'target': param1}));
+          print(jsonEncode(
+              {'success': true, 'action': 'scroll', 'target': param1}));
         } else {
           print('Scrolled to "$param1"');
         }
@@ -105,13 +115,22 @@ Future<void> runAct(List<String> args) async {
             final bytes = base64Decode(image);
             await File(param1).writeAsBytes(bytes);
             if (format == OutputFormat.json) {
-              print(jsonEncode({'success': true, 'action': 'screenshot', 'path': param1, 'bytes': bytes.length}));
+              print(jsonEncode({
+                'success': true,
+                'action': 'screenshot',
+                'path': param1,
+                'bytes': bytes.length
+              }));
             } else {
               print('Screenshot saved to $param1 (${bytes.length} bytes)');
             }
           } else {
             if (format == OutputFormat.json) {
-              print(jsonEncode({'success': true, 'action': 'screenshot', 'base64Length': image.length}));
+              print(jsonEncode({
+                'success': true,
+                'action': 'screenshot',
+                'base64Length': image.length
+              }));
             } else {
               print('Screenshot captured (${image.length} base64 chars)');
             }
@@ -130,7 +149,12 @@ Future<void> runAct(List<String> args) async {
         if (param1 == null) throw ArgumentError('get_text requires a key');
         final text = await client.getTextValue(param1);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': true, 'action': 'get_text', 'key': param1, 'text': text}));
+          print(jsonEncode({
+            'success': true,
+            'action': 'get_text',
+            'key': param1,
+            'text': text
+          }));
         } else {
           print(text ?? '(null)');
         }
@@ -141,7 +165,12 @@ Future<void> runAct(List<String> args) async {
           throw ArgumentError('find_element requires a key or text');
         final found = await client.waitForElement(key: param1, timeout: 2000);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': found, 'action': 'find_element', 'target': param1, 'found': found}));
+          print(jsonEncode({
+            'success': found,
+            'action': 'find_element',
+            'target': param1,
+            'found': found
+          }));
         } else {
           print(found ? 'Found "$param1"' : 'Not found "$param1"');
         }
@@ -154,7 +183,12 @@ Future<void> runAct(List<String> args) async {
         final appeared =
             await client.waitForElement(key: param1, timeout: timeout);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': appeared, 'action': 'wait_for_element', 'target': param1, 'found': appeared}));
+          print(jsonEncode({
+            'success': appeared,
+            'action': 'wait_for_element',
+            'target': param1,
+            'found': appeared
+          }));
         } else {
           print(appeared ? 'Found "$param1"' : 'Timeout waiting for "$param1"');
         }
@@ -176,7 +210,12 @@ Future<void> runAct(List<String> args) async {
             param2 != null ? double.tryParse(param2) ?? 300 : 300.0;
         await client.swipe(direction: direction, distance: distance);
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': true, 'action': 'swipe', 'direction': direction, 'distance': distance}));
+          print(jsonEncode({
+            'success': true,
+            'action': 'swipe',
+            'direction': direction,
+            'distance': distance
+          }));
         } else {
           print('Swiped $direction by $distance');
         }
@@ -189,7 +228,12 @@ Future<void> runAct(List<String> args) async {
         final elements = await client.getInteractiveElements();
         if (_findTarget(elements, target)) {
           if (format == OutputFormat.json) {
-            print(jsonEncode({'success': true, 'action': 'assert_visible', 'target': target, 'visible': true}));
+            print(jsonEncode({
+              'success': true,
+              'action': 'assert_visible',
+              'target': target,
+              'visible': true
+            }));
           } else {
             print('Assertion Passed: "$target" is visible.');
           }
@@ -205,7 +249,12 @@ Future<void> runAct(List<String> args) async {
         final elements = await client.getInteractiveElements();
         if (!_findTarget(elements, target)) {
           if (format == OutputFormat.json) {
-            print(jsonEncode({'success': true, 'action': 'assert_gone', 'target': target, 'gone': true}));
+            print(jsonEncode({
+              'success': true,
+              'action': 'assert_gone',
+              'target': target,
+              'gone': true
+            }));
           } else {
             print('Assertion Passed: "$target" is gone.');
           }
@@ -216,7 +265,8 @@ Future<void> runAct(List<String> args) async {
 
       default:
         if (format == OutputFormat.json) {
-          print(jsonEncode({'success': false, 'error': 'Unknown action: $action'}));
+          print(jsonEncode(
+              {'success': false, 'error': 'Unknown action: $action'}));
         } else {
           print('Unknown action: $action');
         }
@@ -349,9 +399,8 @@ Future<void> _actViaServers(
         final image = r.data?['image'] as String?;
         if (image != null) {
           // For multiple servers, suffix the filename with the server ID.
-          final serverPath = serverIds.length > 1
-              ? _deriveServerPath(path, r.serverId)
-              : path;
+          final serverPath =
+              serverIds.length > 1 ? _deriveServerPath(path, r.serverId) : path;
           final bytes = base64Decode(image);
           await File(serverPath).writeAsBytes(bytes);
         }

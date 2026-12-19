@@ -56,10 +56,8 @@ Future<void> _cmdList(OutputFormat format) async {
   // Human-readable table.
   print('Running skill servers:');
   print('');
-  final header = 'ID'.padRight(20) +
-      'PORT'.padRight(8) +
-      'PID'.padRight(8) +
-      'PROJECT';
+  final header =
+      'ID'.padRight(20) + 'PORT'.padRight(8) + 'PID'.padRight(8) + 'PROJECT';
   print(header);
   print('-' * 60);
   for (final e in entries) {

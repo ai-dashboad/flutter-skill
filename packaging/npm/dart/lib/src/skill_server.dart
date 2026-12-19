@@ -189,8 +189,7 @@ class SkillServer {
           maxWidth: params['maxWidth'] as int?,
         );
         if (image == null) {
-          throw Exception(
-              'Screenshot returned null — app may not be visible');
+          throw Exception('Screenshot returned null — app may not be visible');
         }
         return {'image': image};
 
@@ -216,8 +215,7 @@ class SkillServer {
             await driver.hotReload();
             return {
               'success': true,
-              'warning':
-                  'hotRestart failed ($e); performed hotReload instead',
+              'warning': 'hotRestart failed ($e); performed hotReload instead',
             };
           }
         }
@@ -251,8 +249,8 @@ class SkillServer {
             params['key'] as String? ?? params['text'] as String?;
         final assertVisibleElements =
             await driver.getInteractiveElements(includePositions: false);
-        final assertVisibleFound =
-            assertVisibleElements.any((e) => _elementMatches(e, assertVisibleKey));
+        final assertVisibleFound = assertVisibleElements
+            .any((e) => _elementMatches(e, assertVisibleKey));
         if (!assertVisibleFound) {
           throw Exception('Element not found: $assertVisibleKey');
         }
@@ -271,11 +269,9 @@ class SkillServer {
         return {'success': true, 'gone': true};
 
       case 'wait_for_element':
-        final waitKey =
-            params['key'] as String? ?? params['text'] as String?;
+        final waitKey = params['key'] as String? ?? params['text'] as String?;
         final timeoutMs = (params['timeout'] as num?)?.toInt() ?? 5000;
-        final deadline =
-            DateTime.now().add(Duration(milliseconds: timeoutMs));
+        final deadline = DateTime.now().add(Duration(milliseconds: timeoutMs));
         while (DateTime.now().isBefore(deadline)) {
           final waitElements =
               await driver.getInteractiveElements(includePositions: false);
@@ -308,8 +304,7 @@ class SkillServer {
         return {'text': getTextEl['text']?.toString() ?? ''};
 
       case 'find_element':
-        final findKey =
-            params['key'] as String? ?? params['text'] as String?;
+        final findKey = params['key'] as String? ?? params['text'] as String?;
         final findElements =
             await driver.getInteractiveElements(includePositions: true);
         final findEl = findElements.whereType<Map>().firstWhere(
@@ -346,7 +341,8 @@ class SkillServer {
   // JSON-RPC helpers
   // ---------------------------------------------------------------------------
 
-  void _sendResult(Socket socket, dynamic requestId, Map<String, dynamic> result) {
+  void _sendResult(
+      Socket socket, dynamic requestId, Map<String, dynamic> result) {
     final response = jsonEncode({
       'jsonrpc': '2.0',
       'id': requestId,

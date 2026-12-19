@@ -31,7 +31,8 @@ Future<void> runConnect(List<String> args) async {
   }
 
   if (id == null) {
-    print('Usage: flutter_skill connect --id=<name> [--port=<port>|--uri=<uri>]');
+    print(
+        'Usage: flutter_skill connect --id=<name> [--port=<port>|--uri=<uri>]');
     print('');
     print('Options:');
     print('  --id=<name>    Server name (required)');
@@ -44,7 +45,8 @@ Future<void> runConnect(List<String> args) async {
 
   // Validate id early — before any expensive I/O.
   if (!RegExp(r'^[a-zA-Z0-9_\-]+$').hasMatch(id)) {
-    print('Error: invalid server id "$id". Only letters, numbers, hyphens, and underscores are allowed.');
+    print(
+        'Error: invalid server id "$id". Only letters, numbers, hyphens, and underscores are allowed.');
     exit(1);
   }
 

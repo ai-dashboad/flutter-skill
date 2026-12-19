@@ -21,24 +21,24 @@ class _MockDriver implements AppDriver {
 
   @override
   Future<Map<String, dynamic>> tap(
-      {String? key, String? text, String? ref}) async =>
+          {String? key, String? text, String? ref}) async =>
       {'success': true, 'tapped': key ?? text};
 
   @override
   Future<Map<String, dynamic>> enterText(String? key, String text,
-      {String? ref}) async =>
+          {String? ref}) async =>
       {'success': true};
 
   @override
   Future<bool> swipe(
-      {required String direction,
-      double distance = 300,
-      String? key}) async =>
+          {required String direction,
+          double distance = 300,
+          String? key}) async =>
       true;
 
   @override
   Future<List<dynamic>> getInteractiveElements(
-      {bool includePositions = true}) async =>
+          {bool includePositions = true}) async =>
       [];
 
   @override

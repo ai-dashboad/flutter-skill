@@ -90,8 +90,8 @@ class SkillClient {
 
       return await completer.future.timeout(
         const Duration(seconds: 30),
-        onTimeout: () =>
-            throw TimeoutException('Request timed out', const Duration(seconds: 30)),
+        onTimeout: () => throw TimeoutException(
+            'Request timed out', const Duration(seconds: 30)),
       );
     } finally {
       await socket.close().catchError((_) {});

@@ -37,7 +37,11 @@ List<String> parseServerIds(List<String> args) {
   for (final arg in args) {
     if (arg.startsWith('--server=')) {
       final value = arg.substring('--server='.length);
-      return value.split(',').map((s) => s.trim()).where((s) => s.isNotEmpty).toList();
+      return value
+          .split(',')
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
     }
   }
   return [];
@@ -74,9 +78,7 @@ class ServerCallResult {
 /// Fan out a JSON-RPC call to multiple named servers concurrently.
 /// Returns one [ServerCallResult] per server.
 Future<List<ServerCallResult>> callServersParallel(
-    List<String> serverIds,
-    String method,
-    Map<String, dynamic> params,
+    List<String> serverIds, String method, Map<String, dynamic> params,
     {String? actionLabel}) async {
   final futures = serverIds.map((id) async {
     final sw = Stopwatch()..start();

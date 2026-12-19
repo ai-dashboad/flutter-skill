@@ -8,8 +8,9 @@ Future<void> runInspect(List<String> args) async {
   // --output=json|human       — output format
   final serverIds = parseServerIds(args);
   final format = resolveOutputFormat(args);
-  final cleanArgs =
-      stripOutputFormatFlag(args).where((a) => !a.startsWith('--server=')).toList();
+  final cleanArgs = stripOutputFormatFlag(args)
+      .where((a) => !a.startsWith('--server='))
+      .toList();
 
   if (serverIds.isNotEmpty) {
     await _inspectViaServers(serverIds, format);
@@ -118,4 +119,3 @@ void _printElement(dynamic element, {String prefix = ''}) {
     }
   }
 }
-
