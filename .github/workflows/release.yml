@@ -82,6 +82,9 @@ jobs:
     needs: [prepare, sync-docs]
     runs-on: ubuntu-latest
     continue-on-error: true  # Don't block if already published
+    permissions:
+      contents: read
+      id-token: write  # npm trusted publishing, used when the package enables it
     defaults:
       run:
         working-directory: packaging/npm
@@ -97,7 +100,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
 
       - name: Verify version matches tag
@@ -108,6 +111,18 @@ jobs:
             echo "Error: package.json version ($PKG_VERSION) doesn't match tag ($TAG_VERSION)"
             exit 1
           fi
+
+      - name: Check npm authentication
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ] || [ "$NODE_AUTH_TOKEN" = "XXXXX-XXXXX-XXXXX-XXXXX" ]; then
+            echo "NPM_TOKEN is missing. Publish can still succeed if npm trusted publishing is enabled for this workflow."
+          elif npm whoami; then
+            echo "NPM_TOKEN authenticates as the user above."
+          else
+            echo "NPM_TOKEN did not authenticate. npm returns 404 on publish when the token cannot publish flutter-skill."
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Publish to npm
         run: npm publish --access public
@@ -352,17 +367,15 @@ jobs:
   # Submit to Microsoft Winget official repository
   update-winget:
     needs: [prepare, create-release]
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     continue-on-error: true
     steps:
-      - name: Publish to WinGet
-        uses: vedantmgoyal9/winget-releaser@main
-        with:
-          identifier: AIDashboard.FlutterSkill
-          version: ${{ needs.prepare.outputs.version }}
-          installers-regex: 'flutter-skill-windows-x64\.exe$'
-          token: ${{ secrets.WINGET_SUBMIT_TOKEN }}
-          release-tag: v${{ needs.prepare.outputs.version }}
+      - uses: actions/checkout@v4
+
+      - name: Submit WinGet manifests
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_SUBMIT_TOKEN }}
+        run: bash scripts/submit_winget.sh "${{ needs.prepare.outputs.version }}"
 
   # Update Scoop bucket
   update-scoop:
@@ -544,7 +557,7 @@ jobs:
         uses: OtherVibes/mcp-publish-action@v1
         with:
           name: io.github.ai-dashboad/flutter-skill
-          description: "AI-powered E2E testing for 10 platforms. 253 MCP tools. Zero config. Test Flutter, React Native, iOS, Android, Web, Electron, Tauri, KMP, .NET MAUI from natural language."
+          description: "AI-powered E2E testing for 10 platforms. 253 MCP tools. Zero test code needed."
           version: ${{ needs.prepare.outputs.version }}
           registry_type: npm
           identifier: flutter-skill
@@ -556,7 +569,18 @@ jobs:
   # To re-enable, upgrade to a paid X API plan and uncomment below.
   # Alternative: use Discord webhook or Bluesky for announcements.
   post-announcement:
-    needs: [prepare, create-release]
+    needs:
+      - prepare
+      - create-release
+      - publish-pub-dev
+      - publish-npm
+      - publish-vscode
+      - publish-intellij
+      - publish-openvsx
+      - publish-mcp-registry
+      - update-homebrew
+      - update-scoop
+      - update-winget
     runs-on: ubuntu-latest
     continue-on-error: true
     env:
@@ -574,17 +598,25 @@ jobs:
 
       - name: Summary
         run: |
-          echo "## 🚀 Release v${{ needs.prepare.outputs.version }} published!" >> $GITHUB_STEP_SUMMARY
+          status() {
+            if [ "$1" = "success" ]; then echo "✅"; else echo "❌ $1"; fi
+          }
+          echo "## Release v${{ needs.prepare.outputs.version }}" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Channel | Status |" >> $GITHUB_STEP_SUMMARY
           echo "|---------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| pub.dev | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| npm | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| VSCode | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| JetBrains | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| Homebrew | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| Scoop | ✅ |" >> $GITHUB_STEP_SUMMARY
-          echo "| GitHub Release | ✅ |" >> $GITHUB_STEP_SUMMARY
+          echo "| pub.dev | $(status '${{ needs.publish-pub-dev.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| npm | $(status '${{ needs.publish-npm.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| VSCode | $(status '${{ needs.publish-vscode.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| Open VSX | $(status '${{ needs.publish-openvsx.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| JetBrains upload | $(status '${{ needs.publish-intellij.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| MCP Registry | $(status '${{ needs.publish-mcp-registry.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| Homebrew | $(status '${{ needs.update-homebrew.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| Scoop | $(status '${{ needs.update-scoop.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| WinGet | $(status '${{ needs.update-winget.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "| GitHub Release | $(status '${{ needs.create-release.result }}') |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "JetBrains lists a version only after Marketplace review. WinGet lists a version only after the winget-pkgs pull request merges." >> $GITHUB_STEP_SUMMARY
 
   # Post-release smoke test — installs from pub.dev and npm and verifies the
   # published package actually works from a clean environment.
@@ -596,17 +628,19 @@ jobs:
       matrix:
         channel: [pubdev, npm]
     steps:
-      - name: Setup Dart
-        uses: dart-lang/setup-dart@v1
+      - name: Setup Flutter
+        if: matrix.channel == 'pubdev'
+        uses: subosito/flutter-action@v2
         with:
-          sdk: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '20'
 
-      # pub.dev channel: wait up to 3 minutes for pub.dev CDN propagation, then install
+      # pub.dev channel: wait up to 3 minutes for pub.dev CDN propagation, then install.
+      # flutter_skill depends on the Flutter SDK, so dart pub global activate cannot install it.
       - name: Install from pub.dev
         if: matrix.channel == 'pubdev'
         run: |
@@ -614,13 +648,13 @@ jobs:
           echo "Waiting for pub.dev to propagate v${VERSION}..."
           for i in $(seq 1 6); do
             sleep 30
-            if dart pub global activate flutter_skill $VERSION 2>&1 | grep -q "Activated"; then
+            if flutter pub global activate flutter_skill $VERSION 2>&1 | grep -q "Activated"; then
               echo "Installed flutter_skill v${VERSION} from pub.dev"
               break
             fi
             echo "Attempt $i/6 — not yet available, retrying..."
           done
-          dart pub global activate flutter_skill $VERSION  # final attempt (will error if still unavailable)
+          flutter pub global activate flutter_skill $VERSION  # final attempt (will error if still unavailable)
           echo "$HOME/.pub-cache/bin" >> $GITHUB_PATH
 
       # npm channel: wait up to 3 minutes for npm CDN propagation, then install
