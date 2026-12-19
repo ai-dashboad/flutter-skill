@@ -17,6 +17,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: tesslio/skill-review@main
+        with:
+          tessl-token: ${{ secrets.TESSL_API_TOKEN }}
       # Optional quality gate (off by default):
       # with:
       #   fail-threshold: 70

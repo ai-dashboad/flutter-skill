@@ -37,7 +37,8 @@ void main() {
       await server.stdin.flush();
     }
 
-    Future<void> sendJson(Object frame) => send(utf8.encode('${jsonEncode(frame)}\n'));
+    Future<void> sendJson(Object frame) =>
+        send(utf8.encode('${jsonEncode(frame)}\n'));
 
     Future<Map<String, dynamic>> nextResponse() async {
       final line = await responses.next.timeout(
@@ -49,13 +50,6 @@ void main() {
     }
 
     setUp(() async {
-      // The server refuses to start while another instance holds the lock.
-      final home = Platform.environment['HOME'] ??
-          Platform.environment['USERPROFILE'] ??
-          '/tmp';
-      final lock = File('$home/.flutter_skill.lock');
-      if (await lock.exists()) await lock.delete();
-
       server = await Process.start(
         dartExecutable(),
         ['run', 'bin/server.dart', 'server'],
@@ -111,12 +105,14 @@ void main() {
           reason: 'Server must still serve requests after a malformed frame');
     }
 
-    test('should answer a parse error when a frame is truncated JSON', () async {
+    test('should answer a parse error when a frame is truncated JSON',
+        () async {
       await expectSurvives(utf8.encode('{"jsonrpc":"2.0","id":2,\n'),
           expectedCode: -32700);
     });
 
-    test('should answer a parse error when a frame is not JSON at all', () async {
+    test('should answer a parse error when a frame is not JSON at all',
+        () async {
       await expectSurvives(utf8.encode('not json at all }{\n'),
           expectedCode: -32700);
     });

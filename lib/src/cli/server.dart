@@ -105,59 +105,38 @@ Future<void> runServer(List<String> args) async {
   // Check for updates in background
   _checkForUpdates();
 
-  // Acquire lock to prevent multiple instances
-  final lockFile = await _acquireLock();
-  if (lockFile == null) {
-    final home = Platform.environment['HOME'] ??
-        Platform.environment['USERPROFILE'] ??
-        '~';
-    _printCliError(
-      'Another flutter-skill server is already running',
-      'A lock file prevents starting a second instance.',
-      fixes: [
-        'Stop the existing server first',
-        'Or delete the stale lock: rm "$home/.flutter_skill.lock"',
-        'On Windows: del "%USERPROFILE%\\.flutter_skill.lock"',
-      ],
-    );
-    exit(1);
+  // Each MCP client starts its own stdio server. A machine-wide lock made a
+  // second project, or a leftover lock from a killed process, refuse to start.
+  final server = FlutterMcpServer();
+
+  String? autoUrl;
+  int? cdpPort;
+
+  // Parse flags
+  for (final arg in args) {
+    if (arg.startsWith('--bridge-port=')) {
+      final port = int.tryParse(arg.substring('--bridge-port='.length)) ??
+          bridgeDefaultPort;
+      await server.startBridgeListener(port);
+    } else if (arg == '--bridge-port') {
+      await server.startBridgeListener(bridgeDefaultPort);
+    } else if (arg.startsWith('--url=')) {
+      autoUrl = arg.substring('--url='.length);
+    } else if (arg.startsWith('--cdp-port=')) {
+      cdpPort = int.tryParse(arg.substring('--cdp-port='.length));
+    } else if (arg.startsWith('--plugins-dir=')) {
+      server._pluginsDir = arg.substring('--plugins-dir='.length);
+    }
   }
 
-  try {
-    final server = FlutterMcpServer();
+  await server._loadPlugins();
 
-    String? autoUrl;
-    int? cdpPort;
-
-    // Parse flags
-    for (final arg in args) {
-      if (arg.startsWith('--bridge-port=')) {
-        final port = int.tryParse(arg.substring('--bridge-port='.length)) ??
-            bridgeDefaultPort;
-        await server.startBridgeListener(port);
-      } else if (arg == '--bridge-port') {
-        await server.startBridgeListener(bridgeDefaultPort);
-      } else if (arg.startsWith('--url=')) {
-        autoUrl = arg.substring('--url='.length);
-      } else if (arg.startsWith('--cdp-port=')) {
-        cdpPort = int.tryParse(arg.substring('--cdp-port='.length));
-      } else if (arg.startsWith('--plugins-dir=')) {
-        server._pluginsDir = arg.substring('--plugins-dir='.length);
-      }
-    }
-
-    await server._loadPlugins();
-
-    if (autoUrl != null) {
-      server._autoConnectUrl = autoUrl;
-      server._autoConnectCdpPort = cdpPort;
-    }
-
-    await server.run();
-  } finally {
-    // Release lock on exit
-    await _releaseLock(lockFile);
+  if (autoUrl != null) {
+    server._autoConnectUrl = autoUrl;
+    server._autoConnectCdpPort = cdpPort;
   }
+
+  await server.run();
 }
 
 /// Check pub.dev for newer version
@@ -425,7 +404,6 @@ class FlutterMcpServer {
         _sendResult(id, {
           "capabilities": {
             "tools": {"listChanged": true},
-            "resources": {}
           },
           "protocolVersion": "2024-11-05",
           "serverInfo": {"name": "flutter-skill", "version": currentVersion},
@@ -503,6 +481,18 @@ class FlutterMcpServer {
             _sendNotification('notifications/tools/list_changed');
           }
         }
+      } else if (method == 'ping') {
+        _sendResult(id, <String, dynamic>{});
+      } else if (method == 'resources/list') {
+        _sendResult(id, {"resources": <dynamic>[]});
+      } else if (method == 'resources/templates/list') {
+        _sendResult(id, {"resourceTemplates": <dynamic>[]});
+      } else if (method == 'prompts/list') {
+        _sendResult(id, {"prompts": <dynamic>[]});
+      } else if (method != null && method.startsWith('notifications/')) {
+        // Notifications carry no id and need no reply.
+      } else if (id != null) {
+        _sendError(id, -32601, 'Method not found: $method');
       }
     } catch (e, stackTrace) {
       if (id != null) {
@@ -1169,44 +1159,6 @@ void _printCliError(String title, String detail,
     }
   }
   stderr.writeln('');
-}
-
-// ==================== Lock Management ====================
-
-/// Acquire a lock file to prevent multiple server instances
-Future<File?> _acquireLock() async {
-  final home =
-      Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-  if (home == null) return null;
-
-  final lockFile = File('$home/.flutter_skill.lock');
-
-  // Check if lock exists and is stale (older than 10 minutes)
-  if (await lockFile.exists()) {
-    final stat = await lockFile.stat();
-    final age = DateTime.now().difference(stat.modified);
-    if (age.inMinutes < 10) {
-      // Lock is fresh, another instance is likely running
-      return null;
-    }
-    // Stale lock, remove it
-    await lockFile.delete();
-  }
-
-  // Create lock file with current PID
-  await lockFile.writeAsString('${pid}\n${DateTime.now().toIso8601String()}');
-  return lockFile;
-}
-
-/// Release the lock file
-Future<void> _releaseLock(File lockFile) async {
-  try {
-    if (await lockFile.exists()) {
-      await lockFile.delete();
-    }
-  } catch (e) {
-    // Ignore cleanup errors
-  }
 }
 
 /// SkillEngine implementation that reads state directly from FlutterMcpServer.

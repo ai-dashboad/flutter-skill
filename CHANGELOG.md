@@ -1,3 +1,40 @@
+## 0.9.38
+
+**Launch, inspect, and MCP startup fixes, plus the key-lookup and AOT changes that were still unreleased**
+
+### Changes
+
+**Connect and setup**
+- `launch_app` converts the `http://` VM Service URL from `flutter run` to the
+  `ws://.../ws` form before connecting, so launch no longer fails with
+  `Unsupported URL scheme 'http'` (#70)
+- Automatic setup leaves an existing `flutter_skill` dependency alone instead of
+  running `flutter pub upgrade` and rewriting the caller's pubspec
+
+**Inspect and tap**
+- `inspect` lists `FilledButton`, other `ButtonStyleButton`s, `CheckboxListTile`,
+  `SwitchListTile`, and `RadioListTile`, and tap falls back to their callbacks
+  when a modal barrier or overlay makes the control not hittable (#68)
+- Element lookup resolves `ValueKey` values that are not strings, plus
+  `Semantics` identifiers and labels, and prefers the topmost route (#52, #62)
+
+**MCP server**
+- Each client can start its own stdio server. A leftover `~/.flutter_skill.lock`
+  no longer blocks startup or a second project (#66, #67)
+- `initialize` no longer advertises `resources`. `ping`, `resources/list`,
+  `resources/templates/list`, and `prompts/list` reply, and an unknown method
+  returns JSON-RPC `-32601` instead of stalling the client (#67)
+- Standalone AOT executables and `dart install` resolve the tool-priority
+  prompt and server command without assuming a source checkout (#71)
+
+**CI and packaging**
+- CI and the release workflow use Flutter 3.35.0, which matches the
+  `Color.withValues` floor of Flutter 3.27
+- The Tessl skill-review action is passed `secrets.TESSL_API_TOKEN` (#56)
+- Vendored npm Dart sources are regenerated from `lib/`
+
+---
+
 ## 0.9.37
 
 **Ships seven fixes that were merged months ago but never released, plus npm packaging and release-pipeline repairs**

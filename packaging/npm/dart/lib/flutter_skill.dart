@@ -1158,13 +1158,33 @@ class FlutterSkillBinding {
 
   // ==================== ELEMENT FINDING ====================
 
+  /// Resolves [key] against widget keys first, then semantics.
+  ///
+  /// Matching only `ValueKey<String>` leaves whole classes of widget
+  /// unreachable: design-system fields commonly wrap their inner editable in a
+  /// private `GlobalKey` and expose nothing but `Semantics(identifier: ...)`,
+  /// and keys built from ints or enums never matched at all.
+  ///
+  /// Candidates are collected in tiers so a real widget key always beats a
+  /// semantics annotation — a label is a human-readable string that can easily
+  /// collide with an unrelated widget's key.
   static Element? _findElementByKey(String key) {
-    final matches = <Element>[];
+    final byWidgetKey = <Element>[];
+    final bySemanticsIdentifier = <Element>[];
+    final bySemanticsLabel = <Element>[];
+
     void visit(Element element) {
       final widget = element.widget;
-      if (widget.key is ValueKey<String> &&
-          (widget.key as ValueKey<String>).value == key) {
-        matches.add(element);
+      final widgetKey = widget.key;
+      if (widgetKey is ValueKey && '${widgetKey.value}' == key) {
+        byWidgetKey.add(element);
+      } else if (widget is Semantics) {
+        final properties = widget.properties;
+        if (properties.identifier == key) {
+          bySemanticsIdentifier.add(element);
+        } else if (properties.label == key) {
+          bySemanticsLabel.add(element);
+        }
       }
       element.visitChildren(visit);
     }
@@ -1174,7 +1194,12 @@ class FlutterSkillBinding {
     if (binding.rootElement != null) {
       visit(binding.rootElement!);
     }
-    return _preferTopmostMatch(matches);
+
+    for (final tier in [byWidgetKey, bySemanticsIdentifier, bySemanticsLabel]) {
+      final match = _preferTopmostMatch(tier);
+      if (match != null) return match;
+    }
+    return null;
   }
 
   static Element? _findElementByText(String text) {
@@ -1214,6 +1239,21 @@ class FlutterSkillBinding {
     if (matches.isEmpty) return null;
     return matches.last;
   }
+
+  /// Exposes key resolution so its tie-breaking rules can be pinned by tests.
+  @visibleForTesting
+  static Element? findElementByKeyForTesting(String key) =>
+      _findElementByKey(key);
+
+  /// Exposes inspect so widget tests can pin which controls are listed.
+  @visibleForTesting
+  static List<Map<String, dynamic>> findInteractiveElementsForTesting() =>
+      _findInteractiveElements();
+
+  /// Exposes tap-by-key so widget tests can pin callback fallback.
+  @visibleForTesting
+  static Future<Map<String, dynamic>> tapKeyForTesting(String key) =>
+      _performTapWithDetails(key: key);
 
   static Element? _findElement({String? key, String? text}) {
     if (key != null) return _findElementByKey(key);
@@ -1411,9 +1451,7 @@ class FlutterSkillBinding {
 
   /// Check if a widget is interactive
   static bool _isInteractiveWidget(Widget widget) {
-    return widget is ElevatedButton ||
-        widget is TextButton ||
-        widget is OutlinedButton ||
+    return widget is ButtonStyleButton ||
         widget is IconButton ||
         widget is FloatingActionButton ||
         widget is TextField ||
@@ -1422,9 +1460,18 @@ class FlutterSkillBinding {
         widget is Switch ||
         widget is Slider ||
         widget is DropdownButton ||
+        widget is CheckboxListTile ||
+        widget is SwitchListTile ||
+        widget is RadioListTile ||
         (widget is InkWell && widget.onTap != null) ||
         (widget is GestureDetector && widget.onTap != null) ||
         widget is ListTile;
+  }
+
+  /// String form of a widget key an agent can pass back to tap/enter_text.
+  static String? _agentKey(Key? key) {
+    if (key is ValueKey) return '${key.value}';
+    return null;
   }
 
   /// Helper method to enter text into a specific element
@@ -1664,16 +1711,20 @@ class FlutterSkillBinding {
     if (!element.mounted) return;
     final widget = element.widget;
 
-    if (widget is ElevatedButton && widget.onPressed != null) {
-      widget.onPressed!();
-    } else if (widget is TextButton && widget.onPressed != null) {
-      widget.onPressed!();
-    } else if (widget is OutlinedButton && widget.onPressed != null) {
+    if (widget is ButtonStyleButton && widget.onPressed != null) {
       widget.onPressed!();
     } else if (widget is IconButton && widget.onPressed != null) {
       widget.onPressed!();
     } else if (widget is FloatingActionButton && widget.onPressed != null) {
       widget.onPressed!();
+    } else if (widget is CheckboxListTile && widget.onChanged != null) {
+      widget.onChanged!(!(widget.value ?? false));
+    } else if (widget is SwitchListTile && widget.onChanged != null) {
+      widget.onChanged!(!widget.value);
+    } else if (widget is Checkbox && widget.onChanged != null) {
+      widget.onChanged!(!(widget.value ?? false));
+    } else if (widget is Switch && widget.onChanged != null) {
+      widget.onChanged!(!widget.value);
     } else if (widget is InkWell && widget.onTap != null) {
       widget.onTap!();
     } else if (widget is GestureDetector && widget.onTap != null) {
@@ -1688,8 +1739,11 @@ class FlutterSkillBinding {
 
     void visit(Element element) {
       final widget = element.widget;
-      if (widget.key is ValueKey<String>) {
-        keys.add((widget.key as ValueKey<String>).value);
+      final agentKey = _agentKey(widget.key);
+      if (agentKey != null) {
+        keys.add(agentKey);
+      } else if (widget is Semantics && widget.properties.identifier != null) {
+        keys.add(widget.properties.identifier!);
       }
       element.visitChildren(visit);
     }
@@ -2475,13 +2529,9 @@ class FlutterSkillBinding {
       String? tooltip;
       String? icon;
 
-      if (widget.key is ValueKey<String>) {
-        key = (widget.key as ValueKey<String>).value;
-      }
+      key = _agentKey(widget.key);
 
-      if (widget is ElevatedButton ||
-          widget is TextButton ||
-          widget is OutlinedButton ||
+      if (widget is ButtonStyleButton ||
           widget is IconButton ||
           widget is FloatingActionButton) {
         type = 'Button';
@@ -2508,10 +2558,12 @@ class FlutterSkillBinding {
         }
       } else if (widget is TextField || widget is TextFormField) {
         type = 'TextField';
-      } else if (widget is Checkbox) {
+      } else if (widget is Checkbox || widget is CheckboxListTile) {
         type = 'Checkbox';
-      } else if (widget is Switch) {
+        if (widget is CheckboxListTile) text = _extractTextFrom(element);
+      } else if (widget is Switch || widget is SwitchListTile) {
         type = 'Switch';
+        if (widget is SwitchListTile) text = _extractTextFrom(element);
       } else if (widget is Slider) {
         type = 'Slider';
       } else if (widget is DropdownButton) {
@@ -2663,14 +2715,10 @@ class FlutterSkillBinding {
       Map<String, dynamic> state = {};
 
       // Get widget key
-      if (widget.key is ValueKey<String>) {
-        key = (widget.key as ValueKey<String>).value;
-      }
+      key = _agentKey(widget.key);
 
       // Identify widget type and available actions
-      if (widget is ElevatedButton ||
-          widget is TextButton ||
-          widget is OutlinedButton ||
+      if (widget is ButtonStyleButton ||
           widget is IconButton ||
           widget is FloatingActionButton) {
         type = widget.runtimeType.toString();
@@ -2695,11 +2743,7 @@ class FlutterSkillBinding {
               btnTooltip.isNotEmpty) {
             text = btnTooltip;
           }
-        } else if (widget is ElevatedButton) {
-          enabled = widget.onPressed != null;
-        } else if (widget is TextButton) {
-          enabled = widget.onPressed != null;
-        } else if (widget is OutlinedButton) {
+        } else if (widget is ButtonStyleButton) {
           enabled = widget.onPressed != null;
         }
         state['enabled'] = enabled;
@@ -2740,8 +2784,22 @@ class FlutterSkillBinding {
 
         state['value'] = widget.value ?? false;
         state['enabled'] = widget.onChanged != null;
+      } else if (widget is CheckboxListTile) {
+        type = 'CheckboxListTile';
+        text = _extractTextFrom(element);
+        actions = ['tap'];
+
+        state['value'] = widget.value ?? false;
+        state['enabled'] = widget.onChanged != null;
       } else if (widget is Switch) {
         type = 'Switch';
+        actions = ['tap'];
+
+        state['value'] = widget.value;
+        state['enabled'] = widget.onChanged != null;
+      } else if (widget is SwitchListTile) {
+        type = 'SwitchListTile';
+        text = _extractTextFrom(element);
         actions = ['tap'];
 
         state['value'] = widget.value;

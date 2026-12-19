@@ -96,7 +96,8 @@ void main() {
       ));
 
       navigatorKey.currentState!.push(MaterialPageRoute<void>(
-        builder: (_) => const Text('foreground', key: ValueKey<String>('shared')),
+        builder: (_) =>
+            const Text('foreground', key: ValueKey<String>('shared')),
       ));
       await tester.pumpAndSettle();
 

@@ -44,28 +44,10 @@ Future<void> runSetup(String projectPath, {bool quiet = false}) async {
     }
     log('✅ flutter_skill dependency added.');
   } else {
-    // Dependency exists, check if it needs update
-    log('flutter_skill dependency found. Checking for updates...');
-
-    // Use flutter pub upgrade to get the latest version
-    final upgradeResult = await Process.run(
-      flutterCmd,
-      ['pub', 'upgrade', 'flutter_skill'],
-      workingDirectory: projectPath,
-      runInShell: Platform.isWindows,
-    );
-
-    if (upgradeResult.exitCode == 0) {
-      final output = upgradeResult.stdout.toString();
-      if (output.contains('Changed') || output.contains('flutter_skill')) {
-        log('✅ flutter_skill updated to latest version.');
-      } else {
-        log('✅ flutter_skill is already up to date.');
-      }
-    } else {
-      log('⚠️  Failed to check for updates: ${upgradeResult.stderr}');
-      log('Continuing with existing version...');
-    }
+    // Already declared. Do not run pub upgrade: launch_app and connect_app
+    // call this automatically, and an upgrade rewrites the caller's pubspec
+    // and lockfile without being asked.
+    log('flutter_skill dependency found.');
   }
 
   log('Checking instrumentation in ${mainFile.path}...');

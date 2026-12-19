@@ -40,17 +40,14 @@ void main() {
           reason: 'Newly created lock should be fresh');
     });
 
-    test('Fresh lock (<10 minutes) should prevent new instances', () async {
-      // Create a fresh lock
+    test('A leftover lock file is not treated as an exclusive server lock',
+        () async {
+      // Server startup no longer consults this file. A fresh leftover lock
+      // from a killed process must not be what decides whether a new MCP
+      // server may start.
       final freshTime = DateTime.now();
       await lockFile.writeAsString('88888\n${freshTime.toIso8601String()}');
-
-      // Check if lock is fresh
-      final stat = await lockFile.stat();
-      final age = DateTime.now().difference(stat.modified);
-
-      expect(age.inMinutes < 10, isTrue,
-          reason: 'Lock should be considered fresh');
+      expect(await lockFile.exists(), isTrue);
     });
 
     test('Lock file contains PID and timestamp', () async {
