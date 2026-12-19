@@ -200,8 +200,43 @@ String markdownToHtml(String markdown) {
   return buffer.toString();
 }
 
-/// Converts changelog to HTML
+/// JetBrains rejects plugin.xml change-notes longer than 65535 characters.
+/// Keep the newest releases and link to the full changelog.
+const _changeNotesLimit = 60000;
+
+/// Converts changelog to HTML, newest releases first, within the Marketplace limit.
 String changelogToHtml(String changelog) {
+  final sections = <String>[];
+  final current = StringBuffer();
+  for (final line in changelog.split('\n')) {
+    if (line.startsWith('## ') && current.isNotEmpty) {
+      sections.add(current.toString());
+      current.clear();
+    }
+    current.writeln(line);
+  }
+  if (current.isNotEmpty) sections.add(current.toString());
+
+  const footer =
+      '<p>Full history: <a href="https://github.com/ai-dashboad/flutter-skill/blob/main/CHANGELOG.md">CHANGELOG.md</a></p>\n';
+  final kept = StringBuffer();
+  for (final section in sections) {
+    final candidate = '$kept$section';
+    if ((_changelogSectionsToHtml(candidate) + footer).length >
+        _changeNotesLimit) {
+      break;
+    }
+    kept
+      ..clear()
+      ..write(candidate);
+  }
+  if (kept.isEmpty && sections.isNotEmpty) {
+    kept.write(sections.first);
+  }
+  return '${_changelogSectionsToHtml(kept.toString())}$footer';
+}
+
+String _changelogSectionsToHtml(String changelog) {
   final lines = changelog.split('\n');
   final buffer = StringBuffer();
   var inList = false;
