@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:path/path.dart' as p;
+
 /// Detected platform type for native interactions
 enum NativePlatform { iosSimulator, androidEmulator, unknown }
 
@@ -233,6 +235,48 @@ class _Point {
   _Point(this.x, this.y);
 }
 
+/// Returns prioritized candidate paths for the `fs-ios-bridge` binary across
+/// AOT (`dart install`, `dart compile exe`), symlinked global binaries, and
+/// JIT source checkouts.
+List<String> iosBridgeCandidatePaths({
+  String? resolvedExecutable,
+  String? executable,
+  Uri? scriptUri,
+}) {
+  final resolved = resolvedExecutable ?? Platform.resolvedExecutable;
+  final invoked = executable ?? Platform.executable;
+  final script = scriptUri ?? Platform.script;
+  final candidates = <String>{};
+
+  if (resolved.isNotEmpty) {
+    final resolvedDir = p.dirname(resolved);
+    candidates.add(p.join(resolvedDir, 'fs-ios-bridge'));
+    candidates.add(
+      p.join(p.dirname(resolvedDir), 'native', 'ios-hid', 'fs-ios-bridge'),
+    );
+  }
+
+  if (invoked.isNotEmpty) {
+    final invokedDir = p.dirname(invoked);
+    if (invokedDir != '.') {
+      candidates.add(p.join(invokedDir, 'fs-ios-bridge'));
+    }
+  }
+
+  if (script.scheme == 'file') {
+    final scriptPath = script.toFilePath();
+    final scriptDir = p.dirname(scriptPath);
+    candidates.add(
+      p.join(p.dirname(scriptDir), 'native', 'ios-hid', 'fs-ios-bridge'),
+    );
+  }
+
+  candidates.add('/opt/homebrew/bin/fs-ios-bridge');
+  candidates.add('/usr/local/bin/fs-ios-bridge');
+
+  return candidates.toList(growable: false);
+}
+
 class IosSimulatorDriver extends NativeDriver {
   String? _cachedUdid;
   String? _cachedBridgePath;
@@ -247,21 +291,10 @@ class IosSimulatorDriver extends NativeDriver {
   Future<String?> _getBridgePath() async {
     if (_cachedBridgePath != null) return _cachedBridgePath;
 
-    // Check common locations
-    final candidates = [
-      // Relative to the running executable
-      '${File(Platform.resolvedExecutable).parent.path}/fs-ios-bridge',
-      // In the source tree
-      '${File(Platform.resolvedExecutable).parent.parent.path}/native/ios-hid/fs-ios-bridge',
-      // Installed globally
-      '/usr/local/bin/fs-ios-bridge',
-      // In PATH
-    ];
-
-    for (final path in candidates) {
-      if (await File(path).exists()) {
-        _cachedBridgePath = path;
-        return path;
+    for (final candidate in iosBridgeCandidatePaths()) {
+      if (await File(candidate).exists()) {
+        _cachedBridgePath = candidate;
+        return candidate;
       }
     }
 
@@ -269,8 +302,11 @@ class IosSimulatorDriver extends NativeDriver {
     try {
       final result = await Process.run('which', ['fs-ios-bridge']);
       if (result.exitCode == 0) {
-        _cachedBridgePath = (result.stdout as String).trim();
-        return _cachedBridgePath;
+        final found = (result.stdout as String).trim();
+        if (found.isNotEmpty) {
+          _cachedBridgePath = found;
+          return _cachedBridgePath;
+        }
       }
     } catch (_) {}
 
