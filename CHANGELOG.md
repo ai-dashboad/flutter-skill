@@ -1,3 +1,18 @@
+## 0.9.39
+
+**Finish the 0.9.38 release: Windows binaries, GitHub release assets, and IntelliJ upload**
+
+### Changes
+
+- Pin CI and the release workflow to Flutter 3.35.1. Flutter 3.35.0 has no
+  Windows stable archive, so the `v0.9.38` native builds stopped and the GitHub
+  release was skipped.
+- Keep IntelliJ `change-notes` under the Marketplace limit of 65535 characters.
+  The full changelog had grown to 77938 characters, and the plugin upload was
+  rejected on both `v0.9.37` and `v0.9.38`.
+
+---
+
 ## 0.9.38
 
 **Launch, inspect, and MCP startup fixes, plus the key-lookup and AOT changes that were still unreleased**

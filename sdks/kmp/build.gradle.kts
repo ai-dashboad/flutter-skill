@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.flutterskill"
-version = "0.9.38"
+version = "0.9.39"
 
 kotlin {
     androidTarget {
