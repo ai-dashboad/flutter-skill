@@ -1,0 +1,108 @@
+name: Publish channels
+
+# Republish an existing tag to the channels that can reject a release without
+# failing the tag workflow. Use this after npm, MCP, or WinGet credentials or
+# review gates are fixed, without cutting a new version.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version already tagged as vX.Y.Z
+        required: true
+        type: string
+
+env:
+  FLUTTER_VERSION: '3.35.1'
+
+jobs:
+  publish-npm:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packaging/npm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+
+      - name: Check npm authentication
+        run: |
+          if [ -z "${NODE_AUTH_TOKEN:-}" ] || [ "$NODE_AUTH_TOKEN" = "XXXXX-XXXXX-XXXXX-XXXXX" ]; then
+            echo "NPM_TOKEN is missing. Publish can still succeed if npm trusted publishing is enabled for this workflow."
+          elif npm whoami; then
+            echo "NPM_TOKEN authenticates as the user above."
+          else
+            echo "NPM_TOKEN did not authenticate. npm returns 404 on publish when the token cannot publish flutter-skill."
+          fi
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          VERSION="${{ inputs.version }}"
+          PKG_VERSION=$(node -p "require('./package.json').version")
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "Error: package.json version ($PKG_VERSION) doesn't match $VERSION"
+            exit 1
+          fi
+          if npm view "flutter-skill@${VERSION}" version >/dev/null 2>&1; then
+            echo "flutter-skill@${VERSION} is already on npm"
+            exit 0
+          fi
+          npm publish --access public
+
+  publish-mcp-registry:
+    needs: publish-npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+
+      - name: Install mcp-publisher
+        run: |
+          curl -sL https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz -o /tmp/mcp-publisher.tar.gz
+          tar -xzf /tmp/mcp-publisher.tar.gz -C /tmp
+          mv /tmp/mcp-publisher /usr/local/bin/mcp-publisher
+          chmod +x /usr/local/bin/mcp-publisher
+          mcp-publisher --version
+
+      - name: Publish to MCP Registry
+        run: |
+          VERSION="${{ inputs.version }}"
+          PKG_VERSION=$(node -p "require('./server.json').version")
+          if [ "$PKG_VERSION" != "$VERSION" ]; then
+            echo "Error: server.json version ($PKG_VERSION) doesn't match $VERSION"
+            exit 1
+          fi
+          mcp-publisher login github-oidc
+          mcp-publisher publish server.json
+
+  update-winget:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Submit WinGet manifests
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_SUBMIT_TOKEN }}
+        run: bash scripts/submit_winget.sh "${{ inputs.version }}"
