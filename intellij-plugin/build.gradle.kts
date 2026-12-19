@@ -5,7 +5,7 @@ plugins {
 }
 
 group = "com.aidashboad"
-version = "0.9.37"
+version = "0.9.38"
 
 repositories {
     mavenCentral()

@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.flutterskill"
-version = "0.9.37"
+version = "0.9.38"
 
 android {
     namespace = "com.flutterskill"

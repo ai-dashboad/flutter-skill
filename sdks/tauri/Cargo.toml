@@ -1,6 +1,6 @@
 [package]
 name = "tauri-plugin-flutter-skill"
-version = "0.9.37"
+version = "0.9.38"
 edition = "2021"
 description = "Flutter Skill AI E2E testing bridge for Tauri apps"
 links = "tauri-plugin-flutter-skill"
