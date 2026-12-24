@@ -42,16 +42,16 @@ MANIFEST_DIR="$WORKDIR/manifests"
 mkdir -p "$MANIFEST_DIR"
 
 cat > "$MANIFEST_DIR/${IDENTIFIER}.yaml" <<EOF
-# yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.1.9.0.schema.json
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.version.1.28.0.schema.json
 PackageIdentifier: ${IDENTIFIER}
 PackageVersion: ${VERSION}
 DefaultLocale: en-US
 ManifestType: version
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 EOF
 
 cat > "$MANIFEST_DIR/${IDENTIFIER}.installer.yaml" <<EOF
-# yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 PackageIdentifier: ${IDENTIFIER}
 PackageVersion: ${VERSION}
 InstallerType: portable
@@ -62,11 +62,11 @@ Installers:
   InstallerUrl: ${INSTALLER_URL}
   InstallerSha256: ${SHA256}
 ManifestType: installer
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 EOF
 
 cat > "$MANIFEST_DIR/${IDENTIFIER}.locale.en-US.yaml" <<EOF
-# yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+# yaml-language-server: \$schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 PackageIdentifier: ${IDENTIFIER}
 PackageVersion: ${VERSION}
 PackageLocale: en-US
@@ -78,7 +78,10 @@ PackageUrl: https://github.com/ai-dashboad/flutter-skill
 License: MIT
 LicenseUrl: https://github.com/ai-dashboad/flutter-skill/blob/main/LICENSE
 ShortDescription: MCP server for AI-powered end-to-end testing of Flutter apps.
-Description: Flutter Skill connects AI agents to running Flutter applications through the Dart VM Service so agents can inspect the UI, tap controls, and verify behavior.
+Description: |-
+  Flutter Skill connects AI agents to running Flutter applications.
+  Agents can inspect the UI, tap controls, and verify behavior.
+Moniker: flutter-skill
 ReleaseNotesUrl: https://github.com/ai-dashboad/flutter-skill/releases/tag/v${VERSION}
 Tags:
 - flutter
@@ -87,7 +90,7 @@ Tags:
 - testing
 - cli
 ManifestType: defaultLocale
-ManifestVersion: 1.9.0
+ManifestVersion: 1.28.0
 EOF
 
 echo "Wrote manifests:"
@@ -292,7 +295,10 @@ _, pr = request(
         "base": "master",
         "body": (
             f"Adds {identifier} {version}.\n\n"
-            f"Installer: https://github.com/ai-dashboad/flutter-skill/releases/download/v{version}/flutter-skill-windows-x64.exe\n"
+            f"Installer: https://github.com/ai-dashboad/flutter-skill/releases/download/v{version}/flutter-skill-windows-x64.exe\n\n"
+            "This is a portable CLI. Running `flutter-skill` with no arguments prints help and exits 1. "
+            "Validation should run `flutter-skill --version`.\n\n"
+            "@wingetbot installationmetadata exe add flutter-skill --version\n"
         ),
     },
 )
